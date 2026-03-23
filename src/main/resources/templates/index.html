@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>springopenrouter</title>
+    <!-- Bootstrap 5 CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+    <style>
+        body       { background: #f8f9fa; }
+        .card      { margin-bottom: 1.2rem; }
+        pre        {
+            white-space: pre-wrap;
+            word-break: break-word;
+            background: #fff;
+            border: 1px solid #dee2e6;
+            border-radius: 6px;
+            padding: 0.8rem;
+            font-size: 0.9rem;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        .badge-provider {
+            font-size: 0.75rem;
+            vertical-align: middle;
+        }
+        .table td pre { margin: 0; max-height: 150px; font-size: 0.8rem; }
+        .reasoning-block {
+            font-size: 0.82rem;
+            color: #6c757d;
+            background: #f1f3f5;
+            border-left: 3px solid #adb5bd;
+            padding: 0.6rem 0.8rem;
+            border-radius: 0 6px 6px 0;
+        }
+    </style>
+</head>
+<body>
+<div class="container py-4">
+
+    <!-- ══ CABECERA ══════════════════════════════════════════════════════ -->
+    <div class="mb-3">
+        <h1 class="h3 mb-0">springopenrouter</h1>
+        <p class="text-muted mb-0">
+            Prototipo MVC con Spring Boot, OpenRouter y MongoDB Atlas.
+        </p>
+    </div>
+
+    <!-- ══ MENSAJE DE ERROR (flash attribute) ════════════════════════════ -->
+    <!--
+        Se muestra solo cuando OpenRouter devuelve un error (429, modelo
+        no disponible, etc.). El flash attribute "errorMensaje" desaparece
+        automáticamente tras renderizar esta página (patrón PRG).
+    -->
+    <div th:if="${errorMensaje}" class="alert alert-danger" role="alert">
+        <strong>Error al llamar a OpenRouter:</strong>
+        <span th:text="${errorMensaje}"></span>
+    </div>
+
+    <!-- ══ FORMULARIO ════════════════════════════════════════════════════ -->
+    <div class="card shadow-sm">
+        <div class="card-body">
+            <form th:action="@{/openrouter/ask}" method="post">
+
+                <!-- Textarea del prompt -->
+                <div class="mb-3">
+                    <label for="prompt" class="form-label fw-bold">Prompt</label>
+                    <textarea id="prompt"
+                              name="prompt"
+                              class="form-control"
+                              rows="4"
+                              placeholder="Escribe aquí tu prompt..."
+                              required
+                              th:text="${promptOriginal}"></textarea>
+                    <!--
+                        th:text="${promptOriginal} recupera el prompt que el usuario
+                        escribió si hubo un error, para no perder el texto.
+                        Es el flash attribute "promptOriginal" del Controller.
+                    -->
+                </div>
+
+                <div class="row g-3">
+
+                    <!-- Select de modelo -->
+                    <div class="col-md-6">
+                        <label for="modelId" class="form-label fw-bold">Modelo</label>
+                        <select id="modelId" name="modelId" class="form-select">
+                            <!--
+                                Iteramos la lista "modelos" que viene del YAML
+                                a través de AppProperties → PromptService → Controller.
+                                data-context-info se usa en el JS para actualizar
+                                el campo informativo, igual que data-qinfo en Ollama.
+                            -->
+                            <option th:each="m : ${modelos}"
+                                    th:value="${m.id}"
+                                    th:text="${m.label}"
+                                    th:attr="data-provider=${m.provider},
+                                             data-context-info=${m.contextInfo}">
+                            </option>
+                        </select>
+                        <div class="form-text">
+                            Proveedor: <strong id="providerDisplay">—</strong>
+                            &nbsp;|&nbsp;
+                            Contexto: <strong id="contextInfoDisplay">—</strong>
+                        </div>
+                    </div>
+
+                    <!-- Select de temperatura -->
+                    <div class="col-md-6">
+                        <label for="temperature" class="form-label fw-bold">Temperatura</label>
+                        <select id="temperature" name="temperature" class="form-select">
+                            <option th:each="t : ${temperaturas}"
+                                    th:value="${t.value}"
+                                    th:text="${t.label}"
+                                    th:selected="${t.value == 0.6}">
+                            </option>
+                        </select>
+                        <div class="form-text">
+                            Temperatura baja = respuesta más determinista.
+                            Alta = más variación creativa.
+                        </div>
+                    </div>
+
+                </div><!-- /row -->
+
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-primary">
+                        Enviar a OpenRouter
+                    </button>
+                </div>
+
+            </form>
+        </div>
+    </div>
+
+    <!-- ══ ÚLTIMA RESPUESTA (flash attribute tras POST exitoso) ══════════ -->
+    <!--
+        "resultado" es el PromptEntry devuelto por el servicio,
+        pasado como flash attribute por el Controller tras el POST.
+        Solo aparece justo después de enviar un prompt.
+    -->
+    <div th:if="${resultado}" class="card shadow-sm border-primary">
+        <div class="card-header bg-primary text-white fw-bold">
+            Última respuesta
+        </div>
+        <div class="card-body">
+
+            <div class="row mb-2">
+                <div class="col-md-6">
+                    <small class="text-muted">Modelo solicitado</small>
+                    <div>
+                        <code th:text="${resultado.modelRequested}"></code>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <small class="text-muted">Modelo que respondió</small>
+                    <div>
+                        <code th:text="${resultado.modelUsed}"></code>
+                        <!--
+                            Badge que destaca visualmente cuando el router
+                            automático eligió un modelo diferente al solicitado.
+                            Es uno de los puntos más interesantes de la demo:
+                            muestra el routing automático de OpenRouter en acción.
+                        -->
+                        <span th:if="${resultado.modelRequested != resultado.modelUsed}"
+                              class="badge bg-warning text-dark badge-provider ms-1">
+                            router automático
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row mb-2">
+                <div class="col-md-3">
+                    <small class="text-muted">Proveedor</small>
+                    <div th:text="${resultado.provider}"></div>
+                </div>
+                <div class="col-md-3">
+                    <small class="text-muted">Temperatura</small>
+                    <div th:text="${resultado.temperature}"></div>
+                </div>
+                <div class="col-md-3">
+                    <small class="text-muted">Tokens totales</small>
+                    <div th:text="${resultado.totalTokens}"></div>
+                </div>
+                <div class="col-md-3">
+                    <small class="text-muted">Coste</small>
+                    <div>
+                        $<span th:text="${resultado.cost}"></span>
+                    </div>
+                </div>
+            </div>
+
+            <p class="fw-bold mb-1">Prompt</p>
+            <pre th:text="${resultado.prompt}"></pre>
+
+            <p class="fw-bold mb-1 mt-2">Respuesta</p>
+            <pre th:text="${resultado.response}"></pre>
+
+            <!--
+                Bloque de razonamiento interno del modelo (chain-of-thought).
+                Solo aparece cuando el modelo lo expone (p.ej. Nemotron).
+                Se muestra colapsado por defecto para no ocupar demasiado espacio.
+            -->
+            <div th:if="${resultado.reasoning}" class="mt-2">
+                <a class="text-muted small"
+                   data-bs-toggle="collapse"
+                   href="#reasoningBlock"
+                   role="button">
+                    Ver razonamiento interno del modelo ▾
+                </a>
+                <div class="collapse mt-1" id="reasoningBlock">
+                    <div class="reasoning-block">
+                        <pre th:text="${resultado.reasoning}"
+                             style="background:transparent; border:none; padding:0;"></pre>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ══ HISTORIAL PAGINADO ═════════════════════════════════════════════ -->
+    <div class="card shadow-sm">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-bold">Historial reciente</span>
+            <!--
+                Muestra el total de interacciones guardadas en MongoDB Atlas.
+                totalItems viene de historial.getTotalElements() en el Controller.
+            -->
+            <span class="text-muted small">
+                <span th:text="${totalItems}"></span> interacciones en total
+            </span>
+        </div>
+        <div class="card-body p-0">
+
+            <!-- Tabla vacía -->
+            <div th:if="${#lists.isEmpty(historial)}"
+                 class="text-muted text-center py-4">
+                Todavía no hay interacciones guardadas.
+                Envía tu primer prompt para empezar.
+            </div>
+
+            <!-- Tabla con datos -->
+            <div th:unless="${#lists.isEmpty(historial)}"
+                 class="table-responsive">
+                <table class="table table-hover table-sm mb-0">
+                    <thead class="table-light">
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Modelo usado</th>
+                        <th>Proveedor</th>
+                        <th>Temp.</th>
+                        <th>Tokens</th>
+                        <th>Prompt</th>
+                        <th>Respuesta</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="entry : ${historial}">
+                        <td class="text-nowrap">
+                            <!--
+                                Formateamos LocalDateTime con el dialecto de Thymeleaf.
+                                #temporals.format() es el equivalente a
+                                DateTimeFormatter en Java pero en la plantilla HTML.
+                            -->
+                            <span th:text="${#temporals.format(
+                                entry.createdAt, 'dd/MM/yyyy HH:mm:ss')}">
+                            </span>
+                        </td>
+                        <td>
+                            <code th:text="${entry.modelUsed}"
+                                  style="font-size:0.78rem"></code>
+                        </td>
+                        <td th:text="${entry.provider}"></td>
+                        <td th:text="${entry.temperature}"></td>
+                        <td>
+                            <span th:text="${entry.totalTokens}"></span>
+                            <br>
+                            <small class="text-muted"
+                                   th:text="'$' + ${entry.cost}"></small>
+                        </td>
+                        <td><pre th:text="${entry.prompt}"></pre></td>
+                        <td><pre th:text="${entry.response}"></pre></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+
+        </div><!-- /card-body -->
+
+        <!-- ── Controles de paginación ─────────────────────────────────── -->
+        <!--
+            Solo se muestran si hay más de una página.
+            Los enlaces usan th:href="@{/?page=N}" para que Spring MVC
+            reciba el parámetro "page" en el @RequestParam del Controller.
+            currentPage es 0-based internamente, pero mostramos +1 al usuario.
+        -->
+        <div th:if="${totalPages > 1}" class="card-footer">
+            <nav>
+                <ul class="pagination pagination-sm mb-0 justify-content-center">
+
+                    <!-- Botón "Anterior" -->
+                    <li class="page-item" th:classappend="${!hasPrevious} ? 'disabled'">
+                        <a class="page-link"
+                           th:href="@{/(page=${currentPage - 1})}">
+                            ← Anterior
+                        </a>
+                    </li>
+
+                    <!-- Indicador de página actual -->
+                    <li class="page-item disabled">
+                        <span class="page-link">
+                            Página
+                            <span th:text="${currentPage + 1}"></span>
+                            de
+                            <span th:text="${totalPages}"></span>
+                        </span>
+                    </li>
+
+                    <!-- Botón "Siguiente" -->
+                    <li class="page-item" th:classappend="${!hasNext} ? 'disabled'">
+                        <a class="page-link"
+                           th:href="@{/(page=${currentPage + 1})}">
+                            Siguiente →
+                        </a>
+                    </li>
+
+                </ul>
+            </nav>
+        </div>
+
+    </div><!-- /card historial -->
+
+</div><!-- /container -->
+
+<!-- Bootstrap 5 JS (necesario para el collapse del razonamiento) -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js">
+</script>
+
+<!--
+    Script para actualizar los campos informativos del select de modelos.
+    Mismo patrón que el proyecto Ollama (data-qinfo → data-context-info).
+    Al cambiar el modelo en el select, actualiza "Proveedor" y "Contexto"
+    leyendo los atributos data-* del option seleccionado.
+-->
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const modelSelect       = document.getElementById("modelId");
+        const providerDisplay   = document.getElementById("providerDisplay");
+        const contextInfoDisplay= document.getElementById("contextInfoDisplay");
+
+        function actualizarInfoModelo() {
+            const selected  = modelSelect.options[modelSelect.selectedIndex];
+            providerDisplay.textContent    = selected.dataset.provider    || "—";
+            contextInfoDisplay.textContent = selected.dataset.contextInfo || "—";
+        }
+
+        modelSelect.addEventListener("change", actualizarInfoModelo);
+        // Ejecutar al cargar para que los campos no queden vacíos
+        actualizarInfoModelo();
+    });
+</script>
+
+</body>
+</html>

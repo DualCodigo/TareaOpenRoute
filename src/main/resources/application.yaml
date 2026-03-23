@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: springopenrouter
+
+  data:
+    mongodb:
+      uri: ${MONGODB_ATLAS_URI:PonLaTuyaURIdeMongoDBAtlasAquí}
+      database: ${MONGODB_DATABASE:springopenrouter}
+
+  thymeleaf:
+    cache: false
+
+# ── OpenRouter ────────────────────────────────────────────────────────────
+# La API key se inyecta como variable de entorno en producción/IDE.
+# El valor después de ":" es el fallback local (solo para desarrollo).
+openrouter:
+  api:
+    url: https://openrouter.ai/api/v1/chat/completions
+    key: ${OPENROUTER_API_KEY:TuClaveAPIdeOpenRouterAquí}
+
+server:
+  port: 8080
+
+# ── Configuración de la aplicación ───────────────────────────────────────
+app:
+  openrouter:
+    models:
+      - id: openrouter/free
+        label: "Router automático free"
+        provider: "OpenRouter"
+        contextInfo: "200K tokens"
+      - id: meta-llama/llama-3.3-70b-instruct:free
+        label: "Llama 3.3 70B"
+        provider: "Meta"
+        contextInfo: "131K tokens"
+      - id: stepfun/step-3.5-flash:free
+        label: "Step 3.5 Flash"
+        provider: "StepFun"
+        contextInfo: "256K tokens"
+      - id: arcee-ai/trinity-large-preview:free
+        label: "Trinity Large Preview"
+        provider: "Arcee AI"
+        contextInfo: "131K tokens"
+      - id: nvidia/nemotron-3-super-120b-a12b:free
+        label: "Nemotron 3 Super"
+        provider: "NVIDIA"
+        contextInfo: "1M tokens"
+      - id: mistralai/mistral-7b-instruct:free
+        label: "Mistral 7B Instruct"
+        provider: "Mistral"
+        contextInfo: "33K tokens"
+    temperatures:
+      - value: 0.2
+        label: "0.2 — Más controlado"
+      - value: 0.4
+        label: "0.4 — Poco creativa"
+      - value: 0.6
+        label: "0.6 — Equilibrada"
+      - value: 0.8
+        label: "0.8 — Creativa"
+      - value: 1.0
+        label: "1.0 — Muy creativa"
